@@ -19,6 +19,8 @@ HTTP_PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8890
 WS_PORT = HTTP_PORT + 1
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+MAX_FRAME = 4 * 1024 * 1024
+
 lock = threading.Lock()
 clients = set()
 
@@ -103,6 +105,14 @@ def handle_ws(conn, addr):
                 with lock:
                     conn.sendall(frame(payload, 0xA))
             elif opcode == 0x1:
+                if length > MAX_FRAME:
+                    print(f"[ws] too large from {addr}: {length}, dropped", flush=True)
+                    continue
+                try:
+                    payload.decode("utf-8")
+                except UnicodeDecodeError:
+                    print(f"[ws] invalid utf-8 from {addr}, dropped", flush=True)
+                    continue
                 broadcast(attach_addr(payload, addr))
     finally:
         with lock:
@@ -175,6 +185,11 @@ def lan_ip():
         s.close()
 
 
+def local_hostname():
+    host = socket.gethostname()
+    return host if host.endswith(".local") else host + ".local"
+
+
 if __name__ == "__main__":
     ip = lan_ip()
     print(f"Head Flap co-op server")
@@ -187,6 +202,23 @@ if __name__ == "__main__":
         def end_headers(self):
             self.send_header("Cache-Control", "no-store")
             super().end_headers()
+
+        def do_GET(self):
+            if self.path in ("/", "/index.html"):
+                import json
+
+                lan = {"ip": lan_ip(), "local": local_hostname(), "port": HTTP_PORT}
+                inject = ("<script>window.__HF_LAN__=" + json.dumps(lan) + "</script>").encode()
+                with open(os.path.join(ROOT, "index.html"), "rb") as f:
+                    body = f.read()
+                body = body.replace(b"<!--HF_LAN-->", inject)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            super().do_GET()
 
     handler = partial(Handler, directory=ROOT)
     http.server.ThreadingHTTPServer(("", HTTP_PORT), handler).serve_forever()

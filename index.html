@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>Head Flap Co-op</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<!--HF_LAN-->
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -127,6 +129,32 @@
     transform: scaleX(-1);
     box-shadow: 0 4px 14px rgba(0,0,0,0.35);
   }
+  #qr {
+    width: 180px;
+    height: 180px;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+    background: #fff;
+  }
+  .mbox { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .mcol {
+    background: #fff;
+    border-radius: 12px;
+    padding: 10px;
+    width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mcol h2 { margin: 0; font-size: 14px; }
+  .mcol textarea {
+    width: 100%;
+    height: 70px;
+    font: 11px monospace;
+    border: 1px solid #bbb;
+    border-radius: 6px;
+    resize: vertical;
+  }
   .status { font-size: 12px; color: #555; min-height: 30px; margin: 8px 0 6px; }
   .tools { display: flex; gap: 6px; justify-content: center; }
   .tools button {
@@ -190,6 +218,25 @@
       <button id="goJoin" class="plain">Connect</button>
     </div>
     <p id="ovStatus" class="hint2"></p>
+    <button id="manualLink" class="plain">No server? Use manual codes</button>
+    <div id="manualBox" class="hidden mbox">
+      <h1>Manual codes</h1>
+      <div class="mcol">
+        <h2>Host</h2>
+        <textarea id="manHostIn" placeholder="paste the player join code"></textarea>
+        <button id="manHostAdd" class="plain">Create answer</button>
+        <textarea id="manHostOut" readonly placeholder="the answer code appears here"></textarea>
+        <button id="manHostCopy" class="plain">Copy answer</button>
+      </div>
+      <div class="mcol">
+        <h2>Guest</h2>
+        <button id="manGuestMake" class="plain">Create join code</button>
+        <textarea id="manGuestOut" readonly placeholder="the join code appears here"></textarea>
+        <button id="manGuestCopy" class="plain">Copy code</button>
+        <textarea id="manGuestIn" placeholder="paste the host answer"></textarea>
+        <button id="manGuestGo" class="plain">Connect</button>
+      </div>
+    </div>
     <p class="hint2">The host runs <code>python3 server.py</code> on their machine.<br>
       Everyone on the LAN opens this page and joins.</p>
   </div>
@@ -248,6 +295,13 @@
 </div>
 
 <div id="panel">
+  <div class="pcard">
+    <h3>Join the game</h3>
+    <canvas id="qr" width="180" height="180"></canvas>
+    <p id="joinIp" class="hint"></p>
+    <p id="joinLocal" class="hint"></p>
+    <p class="hint">Scan the code, or type one of the addresses.</p>
+  </div>
   <div class="pcard">
     <h3>Connection</h3>
     <p id="conn">Not connected.</p>

@@ -6,18 +6,31 @@ Same game as v1, but two players over LAN, each with their own photo head
 and their own upgrades. Built on top of v1 (`~/code/headflap`), which keeps
 running untouched.
 
-## Architecture
+## Architecture (updated 2026-12-21)
 
 - `server.py` — Python stdlib only. Serves the page on port 8890 and relays
   WebSocket frames on 8891. No dependencies, works on any machine with Python 3.
+  It also injects `window.__HF_LAN__` (IP, hostname.local, port) into index.html
+  so the join card can show a QR code and both addresses.
+- Transport: WebRTC data channels carry the game (`net.js`, star topology,
+  host = signalling anchor). The relay only carries the handshake
+  (hello / assign / allow / deny / SDP). If no data channel opens within 4 s,
+  the game falls back to the relay (`net.fallback`), so LAN parties keep
+  working on networks where WebRTC is blocked. With no server at all
+  (e.g. GitHub Pages), players exchange SDP codes by copy-paste
+  ("No server? Use manual codes"), still over WebRTC.
+- SDP is scrubbed before sending and after receiving: normalised CRLF line
+  endings, trailing CRLF, `a=max-message-size` removed. Chrome's parser
+  rejects offers that miss these.
 - Host-authoritative sim: the host page runs `sim2.js` (physics, pipes,
   coins, ghosts) and broadcasts state at ~30 Hz. Guests send only inputs
-  (flap, buy). Guests render with light smoothing.
+  (flap, buy) and sprites.
 - Player slots: host = P1, first joiner = P2, second = P3, extra = spectator.
-  Slots assigned when a guest says hello (re-sent every 2 s, so a host reload
-  re-assigns cleanly).
+  `assign` messages are addressed with `to`, never `from`, so the host can
+  not take a slot from its own broadcast.
 - Wall head is chosen by the host and synced as a PNG data URL.
-- Bird heads stay local per device (cut-out runs in the browser, see v1).
+- Bird heads stay local per device (cut-out runs in the browser, see v1),
+  then sync per player over the game channel.
 
 ## Rules
 
@@ -70,3 +83,18 @@ running untouched.
   devices. Photos are downscaled to 768 px before cut-out: a 9-megapixel
   upload froze the device (full-res canvas work plus a multi-MB PNG over
   the websocket).
+- 2026-12-21: WebRTC rewrite. Game traffic moved to data channels; the
+  relay only carries the handshake; relay fallback after 4 s; manual SDP
+  codes for server-less setups; QR code and IP + hostname.local hints on
+  the join card. Fixed along the way: SDP line endings and the
+  `a=max-message-size` line (Chrome's parser rejects offers without a
+  trailing CRLF), assign messages addressed with `to` (the host used to
+  steal a slot from its own broadcast), re-hello assign used the wrong id,
+  and relayed frames are validated as UTF-8 and size-capped before
+  broadcast (one malformed frame once killed every websocket on the
+  server).
+- 2026-12-21: verified in the sandbox browser: relay flow (slots, state,
+  inputs, sprite sync), manual code exchange (offer, approval, answer,
+  connect), QR rendering, join hints. WebRTC itself could not be verified
+  here: the sandbox browser gathers zero ICE candidates. On real hardware
+  the data channel should open and skip the fallback.

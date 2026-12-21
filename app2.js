@@ -1,6 +1,7 @@
 import { cutoutHead, cutoutEllipse } from "./cutout.js";
 import { Renderer } from "./render2.js";
 import { HostSim, COSTS } from "./sim2.js";
+import { Net } from "./net.js";
 
 const myId =
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -8,18 +9,20 @@ const myId =
     : "id-" + Math.random().toString(36).slice(2);
 const WS_PORT = (parseInt(location.port || "80", 10) || 80) + 1;
 
-let ws = null;
 let role = null;
 let mySlot = -1;
 let sim = null;
 let latest = null;
 let lastShopSync = 0;
 let rxCount = 0;
+let helloTimer = null;
+let currentWallPng = null;
 const pending = new Map();
+const pendingAddr = new Map();
 const denied = new Set();
+const approved = new Set();
 const approveQueue = [];
 let currentApproval = null;
-let helloTimer = null;
 
 const $ = (id) => document.getElementById(id);
 const renderer = new Renderer($("game"));
@@ -67,18 +70,37 @@ class Sfx {
 }
 const sfx = new Sfx();
 
-function send(obj) {
-  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+function relaySend(obj) {
+  net.relaySend(obj);
 }
+
+function sendGame(obj) {
+  if (role === "host") net.broadcastGame(obj);
+  else net.sendToPeer("host", obj);
+}
+
+const net = new Net(myId, null, {
+  onRelay: (msg) => handleRelay(msg),
+  onSigOffer: (from, sdp) => queueOffer(from, sdp, false),
+  onSigAnswer: async (sdp) => {
+    try {
+      await net.guestAcceptAnswer(sdp);
+      setConn("Connected.");
+      armFallbackCheck();
+      $("connectBox").classList.add("hidden");
+      $("headMenu").classList.remove("hidden");
+    } catch (err) {
+      setConn("Bad answer code.");
+    }
+  },
+  onPeerOpen: (peerId) => peerOpened(peerId),
+  onPeerClose: (peerId) => peerClosed(peerId),
+  onGame: (from, msg) => handleGame(from, msg),
+});
 
 function stopHello() {
   if (helloTimer) clearInterval(helloTimer);
   helloTimer = null;
-}
-
-function assignGuest(fromId) {
-  const slot = sim.assign(fromId);
-  send({ t: "assign", from: fromId, slot });
 }
 
 function showNextApproval() {
@@ -87,27 +109,52 @@ function showNextApproval() {
   if (!from) return;
   currentApproval = from;
   const free = sim.players.find((p) => !p.active);
-  $("approveText").textContent = `${pending.get(from)} wants to join${free ? ` as P${free.slot + 1}` : " as spectator"}. Allow?`;
+  $("approveText").textContent = `${pending.get(from).addr} wants to join${free ? ` as P${free.slot + 1}` : " as spectator"}. Allow?`;
   $("approveBox").classList.remove("hidden");
+}
+
+async function doAccept(from, sdp, manual) {
+  approved.add(from);
+  try {
+    const ans = await net.hostAcceptOffer(from, sdp);
+    if (manual || !net.useRelay) {
+      $("manHostOut").value = ans;
+      setConn("Answer code ready. Send it to the player.");
+    } else {
+      relaySend({ t: "sig", from: myId, to: from, data: { kind: "answer", sdp: ans } });
+      setConn("Player allowed. Connecting…");
+    }
+  } catch (err) {
+    setConn("Join failed: " + err.message);
+  }
 }
 
 $("allowBtn").addEventListener("click", () => {
   if (!currentApproval || !sim) return;
   const from = currentApproval;
+  const entry = pending.get(from);
   currentApproval = null;
   pending.delete(from);
   $("approveBox").classList.add("hidden");
-  assignGuest(from);
+  if (entry.manual) {
+    doAccept(from, entry.sdp, true).catch((err) => setConn("Join failed: " + err.message));
+  } else {
+    approved.add(from);
+    assignGuest(from);
+    relaySend({ t: "allow", to: from });
+    armFallbackCheck();
+  }
   showNextApproval();
 });
 
 $("denyBtn").addEventListener("click", () => {
   if (!currentApproval || !sim) return;
   const from = currentApproval;
+  const entry = pending.get(from);
   currentApproval = null;
   pending.delete(from);
   denied.add(from);
-  send({ t: "deny", to: from });
+  if (!entry.manual) relaySend({ t: "deny", to: from });
   $("approveBox").classList.add("hidden");
   showNextApproval();
 });
@@ -136,18 +183,38 @@ function playEvents(evs) {
   }
 }
 
-function handle(msg) {
+function queueOffer(from, sdp, manual) {
+  if (approved.has(from)) {
+    doAccept(from, sdp, manual).catch((err) => setConn("Join failed: " + err.message));
+    return;
+  }
+  if (denied.has(from)) {
+    if (!manual) relaySend({ t: "deny", to: from });
+    return;
+  }
+  if (pending.has(from)) return;
+  pending.set(from, {
+    addr: manual ? "A manual code (no address)" : pendingAddr.get(from) || "unknown device",
+    sdp,
+    manual,
+  });
+  approveQueue.push(from);
+  showNextApproval();
+}
+
+function handleRelay(msg) {
   if (msg.t === "hello" && role === "host") {
+    pendingAddr.set(msg.from, msg._addr || "unknown device");
     if (sim.slots.has(msg.from)) {
-      send({ t: "assign", from: msg.from, slot: sim.slots.get(msg.from) });
+      relaySend({ t: "assign", to: msg.from, slot: sim.slots.get(msg.from) });
       return;
     }
     if (denied.has(msg.from)) {
-      send({ t: "deny", to: msg.from });
+      relaySend({ t: "deny", to: msg.from });
       return;
     }
     if (!pending.has(msg.from)) {
-      pending.set(msg.from, msg._addr || "unknown address");
+      pending.set(msg.from, { addr: pendingAddr.get(msg.from), sdp: null, manual: false });
       approveQueue.push(msg.from);
       showNextApproval();
     }
@@ -158,73 +225,149 @@ function handle(msg) {
     setConn("The host declined your join request.");
     return;
   }
-  if (msg.t === "assign" && msg.from === myId) {
-    mySlot = msg.slot;
-    $("shopCard").hidden = mySlot < 0 || mySlot > 2;
-    $("who").textContent =
-      mySlot === 3 ? "You are spectating." : `You are P${mySlot + 1}${role === "host" ? " (host)" : ""}.`;
+  if (msg.t === "allow" && msg.to === myId && role === "guest") {
+    setConn("Allowed. Creating join code…");
+    net.guestMakeOffer()
+      .then((sdp) => {
+        relaySend({ t: "sig", from: myId, to: "host", data: { kind: "offer", sdp } });
+        setConn("Join code sent. Waiting for the host…");
+      })
+      .catch((err) => setConn("Join failed: " + err.message));
     return;
   }
+  if (msg.t === "assign" && msg.to === myId) {
+    takeSlot(msg.slot);
+  }
+}
+
+function takeSlot(slot) {
+  mySlot = slot;
+  stopHello();
+  $("shopCard").hidden = slot < 0 || slot > 2;
+  $("who").textContent =
+    slot === 3 ? "You are spectating." : `You are P${slot + 1}${role === "host" ? " (host)" : ""}.`;
+}
+
+function armFallbackCheck() {
+  setTimeout(() => {
+    let open = false;
+    if (role === "host") open = net.peerIdsWithOpenChannel().length > 0;
+    else {
+      const e = net.peers.get("host");
+      open = !!(e && e.dc && e.dc.readyState === "open");
+    }
+    if (open || net.fallback) return;
+    net.fallback = true;
+    setConn("WebRTC is blocked here; using the relay instead.");
+  }, 4000);
+}
+
+function handleGame(from, msg) {
   if (msg.t === "state" && role === "guest") {
     latest = msg;
     playEvents(msg.events || []);
     return;
   }
+  if (msg.t === "assign" && role === "guest") {
+    takeSlot(msg.slot);
+    return;
+  }
   if (msg.t === "input" && role === "host") {
     rxCount++;
-    sim.handleInput(msg.from, msg.kind, msg.up);
+    sim.handleInput(from, msg.kind, msg.up);
     return;
   }
-  if (msg.t === "sprite") {
-    if (role === "host") {
-      const slot = sim.slots.get(msg.from);
-      if (slot == null || slot > 2) return;
-      sim.players[slot].spriteSet = !!msg.png;
-      applySprite(slot, msg.png);
-      if (msg.from !== myId) send({ t: "sprite", from: msg.from, slot, png: msg.png });
-      return;
-    }
-    applySprite(msg.slot, msg.png);
+  if (msg.t === "sprite" && role === "host") {
+    const slot = sim.slots.get(from);
+    if (slot == null || slot > 2) return;
+    sim.players[slot].spriteSet = !!msg.png;
+    applySprite(slot, msg.png);
+    net.broadcastGame({ t: "sprite", from: msg.from || from, slot, png: msg.png });
     return;
   }
-  if (msg.t === "wall" && role === "guest") {
+  if (msg.t === "wall") {
     renderer.setWallFromData(msg.png);
   }
 }
 
-function connect(url, asRole) {
-  role = asRole;
-  setConn("Connecting…");
-  ws = new WebSocket(url);
-  ws.onopen = () => {
-    setConn(asRole === "host" ? `Connected — you are the host.` : "Connected.");
+function assignGuest(fromId) {
+  const slot = sim.assign(fromId);
+  relaySend({ t: "assign", to: fromId, slot });
+}
+
+function peerOpened(peerId) {
+  if (role === "host") {
+    const slot = sim.slots.get(peerId);
+    if (slot != null) net.sendToPeer(peerId, { t: "assign", to: peerId, slot });
+    if (currentWallPng) net.sendToPeer(peerId, { t: "wall", png: currentWallPng });
+    setConn(`Connected: ${peerId.slice(0, 8)}…`);
+  } else {
+    setConn("Connected.");
+    stopHello();
     $("connectBox").classList.add("hidden");
     $("headMenu").classList.remove("hidden");
-    if (asRole === "host") {
-      sim = new HostSim();
-      sim.players[0].active = true;
-      sim.players[0].alive = true;
-      sim.slots.set(myId, 0);
-      mySlot = 0;
-      $("shopCard").hidden = false;
-      $("who").textContent = "You are P1 (host).";
-      $("wall-card").classList.remove("locked");
-      $("startBtn").classList.remove("hidden");
-    } else {
-      $("startBtn").classList.add("hidden");
-      setConn("Connected. Waiting for host approval…");
-      send({ t: "hello", from: myId });
-      helloTimer = setInterval(() => send({ t: "hello", from: myId }), 2000);
-    }
-  };
-  ws.onclose = () => setConn(`Disconnected. Is the host still running at ${url}?`);
-  ws.onmessage = (e) => {
-    try {
-      handle(JSON.parse(e.data));
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  }
+}
+
+function peerClosed(peerId) {
+  if (role === "guest") {
+    setConn("Lost the host connection.");
+    return;
+  }
+  const slot = sim.slots.get(peerId);
+  if (slot != null) {
+    sim.slots.delete(peerId);
+    const p = sim.players[slot];
+    p.active = false;
+    p.alive = false;
+    p.spriteSet = false;
+    p.ghost = null;
+  }
+  setConn("A player left.");
+}
+
+function setupHost(label) {
+  role = "host";
+  net.role = "host";
+  if (!sim) {
+    sim = new HostSim();
+    sim.players[0].active = true;
+    sim.players[0].alive = true;
+    sim.slots.set(myId, 0);
+    mySlot = 0;
+    $("shopCard").hidden = false;
+    $("wall-card").classList.remove("locked");
+    $("startBtn").classList.remove("hidden");
+  }
+  $("who").textContent = `You are P1 (host${label ? ", " + label : ""}).`;
+  $("connectBox").classList.add("hidden");
+  $("headMenu").classList.remove("hidden");
+}
+
+function connect(url, asRole) {
+  setConn("Connecting…");
+  net.relayConnect(url)
+    .then(() => {
+      net.ws.onclose = () => {
+        net.useRelay = false;
+        setConn("Disconnected from the host.");
+      };
+      if (asRole === "host") {
+        setupHost("");
+        setConn("Connected — you are the host.");
+      } else {
+        role = "guest";
+        net.role = "guest";
+        $("startBtn").classList.add("hidden");
+        setConn("Connected. Waiting for host approval…");
+        relaySend({ t: "hello", from: myId });
+        helloTimer = setInterval(() => relaySend({ t: "hello", from: myId }), 2000);
+      }
+    })
+    .catch(() => {
+      setConn("No relay server there. Use manual codes below.");
+      $("manualBox").classList.remove("hidden");
+    });
 }
 
 $("hostBtn").addEventListener("click", () => {
@@ -240,11 +383,14 @@ $("goJoin").addEventListener("click", () => {
   connect(`ws://${addr}:${WS_PORT}/`, "guest");
 });
 $("addrInput").value = location.hostname;
+$("manualLink").addEventListener("click", () => {
+  $("manualBox").classList.toggle("hidden");
+});
 
 function flapNow() {
   sfx.ensure();
   if (role === "host") sim.handleInput(myId, "flap");
-  else send({ t: "input", from: myId, kind: "flap" });
+  else sendGame({ t: "input", from: myId, kind: "flap" });
 }
 $("game").addEventListener("pointerdown", flapNow);
 window.addEventListener("keydown", (e) => {
@@ -270,7 +416,7 @@ for (const [id, up] of [["buyW", "w"], ["buyL", "l"], ["buyS", "s"]]) {
   $(id).addEventListener("click", () => {
     sfx.ensure();
     if (role === "host") sim.handleInput(myId, "buy", up);
-    else send({ t: "input", from: myId, kind: "buy", up });
+    else sendGame({ t: "input", from: myId, kind: "buy", up });
   });
 }
 
@@ -302,7 +448,42 @@ function syncShop() {
       : "";
 }
 
-// ---- head upload (same flow as v1) ----
+// ---- manual signaling codes ----
+$("manHostAdd").addEventListener("click", () => {
+  const sdp = $("manHostIn").value.trim();
+  if (!sdp) return;
+  setupHost("manual");
+  queueOffer("m" + Math.random().toString(36).slice(2, 8), sdp, true);
+});
+$("manHostCopy").addEventListener("click", () => {
+  navigator.clipboard.writeText($("manHostOut").value);
+});
+$("manGuestMake").addEventListener("click", async () => {
+  role = "guest";
+  net.role = "guest";
+  $("startBtn").classList.add("hidden");
+  try {
+    $("manGuestOut").value = await net.guestMakeOffer();
+    setConn("Join code ready. Send it to the host.");
+  } catch (err) {
+    setConn("Could not create code: " + err.message);
+  }
+});
+$("manGuestCopy").addEventListener("click", () => {
+  navigator.clipboard.writeText($("manGuestOut").value);
+});
+$("manGuestGo").addEventListener("click", async () => {
+  try {
+    await net.guestAcceptAnswer($("manGuestIn").value.trim());
+    setConn("Connected.");
+    $("connectBox").classList.add("hidden");
+    $("headMenu").classList.remove("hidden");
+  } catch (err) {
+    setConn("Bad answer code.");
+  }
+});
+
+// ---- head upload ----
 function fitView(src, cw, ch, margin = 14) {
   const s = Math.min((cw - margin) / src.width, (ch - margin) / src.height);
   return { s, ox: (cw - src.width * s) / 2, oy: (ch - src.height * s) / 2 };
@@ -518,10 +699,6 @@ function makeSlot(prefix, statusDefault, onCut, onEdit) {
   return { useBitmap };
 }
 
-function sendSprite(png) {
-  send({ t: "sprite", from: myId, slot: role === "host" ? 0 : mySlot, png });
-}
-
 function applySprite(slot, png) {
   if (!png) {
     renderer.setPlayerSprite(slot, null);
@@ -538,16 +715,17 @@ const birdSlot = makeSlot(
   (cut) => {
     const png = cut.toDataURL("image/png");
     applySprite(mySlot, png);
-    sendSprite(png);
+    sendGame({ t: "sprite", from: myId, slot: role === "host" ? 0 : mySlot, png });
   },
-  (cut) => sendSprite(cut ? cut.toDataURL("image/png") : null),
+  (cut) => sendGame({ t: "sprite", from: myId, slot: role === "host" ? 0 : mySlot, png: cut ? cut.toDataURL("image/png") : null }),
 );
 makeSlot(
   "wall",
   "Host only. The pipes will carry this head.",
   (cut) => {
-    renderer.setWallFromData(cut.toDataURL("image/png"));
-    send({ t: "wall", png: cut.toDataURL("image/png") });
+    currentWallPng = cut.toDataURL("image/png");
+    renderer.setWallFromData(currentWallPng);
+    sendGame({ t: "wall", png: currentWallPng });
   },
 );
 
@@ -594,6 +772,39 @@ $("camShot").addEventListener("click", async () => {
   await birdSlot.useBitmap(c);
 });
 
+// ---- join hints and QR ----
+function setupJoinHints() {
+  const lan = window.__HF_LAN__ || { ip: location.hostname, local: "", port: location.port || "80" };
+  const port = lan.port || location.port || "80";
+  const url = `http://${lan.ip}:${port}/`;
+  $("joinIp").textContent = url;
+  $("joinLocal").textContent = lan.local && lan.local !== lan.ip ? `http://${lan.local}:${port}/` : "";
+  if (window.qrcode) {
+    try {
+      const qr = window.qrcode(0, "M");
+      qr.addData(url);
+      qr.make();
+      const n = qr.getModuleCount();
+      const s = 4;
+      const pad = 2;
+      const cv = $("qr");
+      cv.width = cv.height = (n + pad * 2) * s;
+      const x = cv.getContext("2d");
+      x.fillStyle = "#fff";
+      x.fillRect(0, 0, cv.width, cv.height);
+      x.fillStyle = "#000";
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          if (qr.isDark(r, c)) x.fillRect((c + pad) * s, (r + pad) * s, s, s);
+        }
+      }
+    } catch {
+      $("joinIp").textContent = url + " (QR failed)";
+    }
+  }
+}
+setupJoinHints();
+
 let last = performance.now();
 let lastSend = 0;
 function loop(now) {
@@ -603,11 +814,11 @@ function loop(now) {
   if (role === "host" && sim) {
     sim.tick(dt);
     renderer.frame(dt, sim.view(), true);
-    if (ws && ws.readyState === 1 && now - lastSend > 33) {
+    if (now - lastSend > 33) {
       const view = sim.view();
       view.events = sim.drainEvents();
       playEvents(view.events);
-      send(view);
+      net.broadcastGame(view);
       lastSend = now;
     }
   } else if (latest) {
@@ -641,5 +852,9 @@ window.__hf = {
   get latest() {
     return latest;
   },
-  send,
+  get net() {
+    return net;
+  },
+  handleRelay,
+  send: relaySend,
 };

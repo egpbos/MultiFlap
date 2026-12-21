@@ -782,7 +782,7 @@ $("camBtn").addEventListener("click", async () => {
     const name = err && err.name ? err.name : "Error";
     $("camHint").textContent =
       name === "NotAllowedError"
-        ? "Camera permission denied. On iPhone: tap aA in the address bar, Website Settings, Camera, Allow. Then retry."
+        ? "Camera permission denied. Android: tap the padlock or tune icon in the address bar, Permissions, Camera, Allow. iPhone: aA, Website Settings, Camera, Allow. Then retry."
         : `Webcam blocked (${name}). Use Upload photo or Phone cam.`;
   }
 });

@@ -266,6 +266,7 @@ export class HostSim {
         upg: { ...p.upg },
         shield: p.shield,
         psh: p.pipesSinceShield,
+        spriteSet: p.spriteSet,
         invuln: p.invulnT > 0,
         ghost: p.ghost ? { x: p.ghost.x, y: p.ghost.y, t: p.ghost.t } : null,
       })),

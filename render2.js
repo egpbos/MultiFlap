@@ -18,6 +18,7 @@ export class Renderer {
     this.phases = [0, 0, 0];
     this.pipeView = new Map();
     this.birdView = [null, null, null];
+    this.bannerText = null;
     this.clouds = Array.from({ length: 5 }, () => ({
       x: Math.random() * W,
       y: 40 + Math.random() * (H - GROUND_H - 180),
@@ -92,6 +93,8 @@ export class Renderer {
       this.banner(ctx, "Waiting for host to start…");
     } else if (state && state.wipe) {
       this.banner(ctx, "WIPEOUT!");
+    } else if (this.bannerText) {
+      this.banner(ctx, this.bannerText);
     }
   }
 

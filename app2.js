@@ -895,6 +895,12 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
+  renderer.bannerText = null;
+  if (role === "host" && sim && sim.running && sim.players[mySlot] && !sim.players[mySlot].spriteSet) {
+    renderer.bannerText = "Choose your head first: press Heads";
+  } else if (role === "guest" && latest && latest.running && latest.players[mySlot] && !latest.players[mySlot].spriteSet) {
+    renderer.bannerText = "Choose your head first: press Heads";
+  }
   if (role === "host" && sim) {
     sim.tick(dt);
     renderer.frame(dt, sim.view(), true);

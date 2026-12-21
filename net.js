@@ -128,6 +128,7 @@ export class Net {
     dc.onopen = () => this.hooks.onPeerOpen(peerId);
     dc.onclose = () => this.hooks.onPeerClose(peerId);
     dc.onerror = () => this.hooks.onPeerClose(peerId);
+    if (this.role === "guest") this.homeId = peerId;
     dc.onmessage = (e) => {
       let msg;
       try {
@@ -192,6 +193,11 @@ export class Net {
     return false;
   }
 
+  sendToHome(obj) {
+    if (this.role !== "guest") return false;
+    return this.sendToPeer(this.homeId || "room", obj);
+  }
+
   broadcastGame(obj) {
     const data = JSON.stringify(obj);
     let usedRelay = false;
@@ -219,6 +225,7 @@ export class Net {
     entry.conn = conn;
     entry.open = false;
     this.peers.set(peerId, entry);
+    if (this.role === "guest") this.homeId = peerId;
     conn.on("open", () => {
       entry.open = true;
       this.hooks.onPeerOpen(peerId);

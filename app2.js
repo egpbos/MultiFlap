@@ -76,7 +76,7 @@ function relaySend(obj) {
 
 function sendGame(obj) {
   if (role === "host") net.broadcastGame(obj);
-  else net.sendToPeer("host", obj);
+  else net.sendToHome(obj);
 }
 
 const net = new Net(myId, null, {
@@ -284,12 +284,16 @@ function handleGame(from, msg) {
     sim.handleInput(from, msg.kind, msg.up);
     return;
   }
-  if (msg.t === "sprite" && role === "host") {
-    const slot = sim.slots.get(from);
-    if (slot == null || slot > 2) return;
-    sim.players[slot].spriteSet = !!msg.png;
-    applySprite(slot, msg.png);
-    net.broadcastGame({ t: "sprite", from: msg.from || from, slot, png: msg.png });
+  if (msg.t === "sprite") {
+    if (role === "host") {
+      const slot = sim.slots.get(from);
+      if (slot == null || slot > 2) return;
+      sim.players[slot].spriteSet = !!msg.png;
+      applySprite(slot, msg.png);
+      net.broadcastGame({ t: "sprite", from: msg.from || from, slot, png: msg.png });
+    } else {
+      applySprite(msg.slot, msg.png);
+    }
     return;
   }
   if (msg.t === "wall") {
@@ -936,5 +940,7 @@ window.__hf = {
     return net;
   },
   handleRelay,
+  handleGame,
+  renderer,
   send: relaySend,
 };

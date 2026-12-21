@@ -106,3 +106,10 @@ running untouched.
   object. The ICE step cannot be verified here (zero candidates); on real
   hardware the data channel opens and the approval popup takes over.
   Manual codes remain as fallback; the relay flow is unchanged.
+
+- 2026-12-21: bugfix, reported from real hardware. In room mode the
+   joiner sent inputs and sprites to peer id "host", which does not exist
+   there; its only connection is keyed "room" (or the host's peer id).
+   Added Net.sendToHome with a homeId set when a guest wires a channel.
+   Also the guest ignored incoming "sprite" messages, so the host's head
+   never appeared on joiner screens; the guest now applies them.

@@ -7,6 +7,36 @@ function scrubSdp(sdp) {
   return lines.join("\r\n") + "\r\n";
 }
 
+async function packCode(sdp) {
+  const text = scrubSdp(sdp);
+  if (typeof CompressionStream === "undefined") return "MF0:" + text;
+  try {
+    const cs = new CompressionStream("deflate-raw");
+    const compressed = await new Response(
+      new Blob([text]).stream().pipeThrough(cs),
+    ).arrayBuffer();
+    const bytes = new Uint8Array(compressed);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const packed = "MF1:" + btoa(bin);
+    return packed.length < "MF0:".length + text.length ? packed : "MF0:" + text;
+  } catch {
+    return "MF0:" + text;
+  }
+}
+
+async function unpackCode(code) {
+  code = code.trim();
+  if (code.startsWith("MF1:")) {
+    const bin = atob(code.slice(4));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const ds = new DecompressionStream("deflate-raw");
+    return await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
+  }
+  return code.startsWith("MF0:") ? code.slice(4) : code;
+}
+
 function waitIceComplete(pc) {
   return new Promise((resolve) => {
     if (pc.iceGatheringState === "complete") return resolve();
@@ -95,7 +125,8 @@ export class Net {
     this.peers.set(peerId, entry);
   }
 
-  async hostAcceptOffer(peerId, sdp) {
+  async hostAcceptOffer(peerId, code) {
+    const sdp = await unpackCode(code);
     const pc = new RTCPeerConnection(RTC_CONFIG);
     const entry = { pc };
     this.peers.set(peerId, entry);
@@ -109,7 +140,7 @@ export class Net {
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     await waitIceComplete(pc);
-    return scrubSdp(pc.localDescription.sdp);
+    return await packCode(pc.localDescription.sdp);
   }
 
   async guestMakeOffer() {
@@ -119,12 +150,12 @@ export class Net {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await waitIceComplete(pc);
-    return scrubSdp(pc.localDescription.sdp);
+    return await packCode(pc.localDescription.sdp);
   }
 
-  async guestAcceptAnswer(sdp) {
+  async guestAcceptAnswer(code) {
     if (!this.guestPc) throw new Error("no offer made yet");
-    await this.guestPc.setRemoteDescription({ type: "answer", sdp: scrubSdp(sdp) });
+    await this.guestPc.setRemoteDescription({ type: "answer", sdp: scrubSdp(await unpackCode(code)) });
   }
 
   sendToPeer(peerId, obj) {

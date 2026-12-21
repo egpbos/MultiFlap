@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Head Flap Co-op</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 12px;
+    background: linear-gradient(#5aa7e6, #2b6cb0);
+    font-family: system-ui, -apple-system, sans-serif;
+    color: #222;
+  }
+  #stage { position: relative; }
+  #game {
+    display: block;
+    width: min(420px, 92vw);
+    aspect-ratio: 420 / 640;
+    border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+  #headsBtn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    border: 0;
+    border-radius: 20px;
+    padding: 6px 12px;
+    background: rgba(255,255,255,0.85);
+    font: 600 13px system-ui, sans-serif;
+    cursor: pointer;
+  }
+  #panel { width: 230px; display: flex; flex-direction: column; gap: 10px; }
+  .pcard {
+    background: #fff;
+    border-radius: 12px;
+    padding: 12px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+  .pcard h3 { margin: 0 0 8px; font-size: 15px; }
+  .pcard p { margin: 4px 0; font-size: 13px; color: #444; }
+  #panel button {
+    display: block;
+    width: 100%;
+    margin: 6px 0;
+    border: 1px solid #bbb;
+    background: #f4f4f4;
+    border-radius: 8px;
+    padding: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #panel button:disabled { opacity: 0.45; cursor: default; }
+  .hint { font-size: 12px; color: #666; }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 14px;
+    background: rgba(20, 40, 70, 0.55);
+    backdrop-filter: blur(3px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 18px;
+    overflow: auto;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h1 {
+    margin: 0;
+    color: #fff;
+    font-size: 30px;
+    letter-spacing: 1px;
+    text-shadow: 0 2px 0 rgba(0,0,0,0.3);
+    text-align: center;
+  }
+  .tag { margin: 0; color: #dcecff; text-align: center; }
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 12px;
+    width: 210px;
+    text-align: center;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  }
+  .card h2 { margin: 0 0 8px; font-size: 15px; }
+  .card h2 small { font-weight: 400; color: #777; }
+  .card canvas {
+    width: 186px;
+    height: 150px;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+    touch-action: none;
+  }
+  .card.locked .upload, .card.locked canvas { opacity: 0.5; }
+  .upload {
+    display: block;
+    margin-top: 8px;
+    padding: 7px 0;
+    border-radius: 8px;
+    background: #eaf2fb;
+    font-weight: 600;
+    font-size: 13px;
+    color: #2b6cb0;
+    cursor: pointer;
+  }
+  .upload input { display: none; }
+  .row2 { display: flex; gap: 6px; margin-top: 8px; }
+  .row2 .upload { flex: 1; margin-top: 0; font-size: 12px; }
+  #camVideo {
+    max-width: 70%;
+    border-radius: 12px;
+    transform: scaleX(-1);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .status { font-size: 12px; color: #555; min-height: 30px; margin: 8px 0 6px; }
+  .tools { display: flex; gap: 6px; justify-content: center; }
+  .tools button {
+    border: 1px solid #bbb;
+    background: #f4f4f4;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .tools button:disabled { opacity: 0.4; cursor: default; }
+  .tools button.on { background: #2b6cb0; color: #fff; border-color: #2b6cb0; }
+  button.big {
+    border: 0;
+    border-radius: 12px;
+    padding: 12px 26px;
+    font-size: 18px;
+    font-weight: 700;
+    background: #ffd23e;
+    color: #4a3800;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #d9a700;
+  }
+  button.big:active { transform: translateY(2px); box-shadow: 0 2px 0 #d9a700; }
+  button.plain {
+    border: 0;
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    background: #eaf2fb;
+    color: #2b6cb0;
+    cursor: pointer;
+  }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input {
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid #bbb;
+    font-size: 14px;
+    width: 140px;
+  }
+  .hidden { display: none !important; }
+  .hint2 { color: #cfe3ff; font-size: 12px; text-align: center; margin: 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+  <button id="headsBtn" title="Change heads">Heads</button>
+
+  <div id="connectBox" class="overlay">
+    <h1>HEAD FLAP<br>CO-OP</h1>
+    <p class="tag">Two birds, one pipe field.<br>Revive your partner by flying into their ghost.</p>
+    <div class="row">
+      <button id="hostBtn" class="big">Host</button>
+      <button id="joinBtn" class="big">Join</button>
+    </div>
+    <div id="joinRow" class="row hidden">
+      <input id="addrInput" placeholder="host IP, e.g. 192.168.1.10">
+      <button id="goJoin" class="plain">Connect</button>
+    </div>
+    <p id="ovStatus" class="hint2"></p>
+    <p class="hint2">The host runs <code>python3 server.py</code> on their machine.<br>
+      Everyone on the LAN opens this page and joins.</p>
+  </div>
+
+  <div id="headMenu" class="overlay hidden">
+    <h1>HEAD FLAP CO-OP</h1>
+    <div class="card" id="bird-card">
+      <h2>Your head <small>(the bird)</small></h2>
+      <canvas width="186" height="150"></canvas>
+      <div class="row2">
+        <label class="upload">Upload photo<input type="file" accept="image/*"></label>
+        <label class="upload">Phone cam<input type="file" accept="image/*" capture="user"></label>
+      </div>
+      <p class="status">Optional. We cut the head out and add wings.</p>
+      <div class="tools">
+        <button data-act="erase">Eraser</button>
+        <button data-act="box">Box head</button>
+        <button data-act="clear">Clear</button>
+        <button id="camBtn">Webcam</button>
+      </div>
+    </div>
+    <div class="card locked" id="wall-card">
+      <h2>Wall head <small>(host only)</small></h2>
+      <canvas width="186" height="150"></canvas>
+      <label class="upload"><input type="file" accept="image/*">Upload photo</label>
+      <p class="status">Host only. The pipes will carry this head.</p>
+      <div class="tools">
+        <button data-act="erase">Eraser</button>
+        <button data-act="box">Box head</button>
+        <button data-act="clear">Clear</button>
+      </div>
+    </div>
+    <button id="startBtn" class="big">Start the game</button>
+    <button id="backBtn" class="plain">Back to game</button>
+    <p class="hint2">Click, tap or Space to flap. Earn coins per pipe, spend them on upgrades.</p>
+    <p class="hint2">You must choose a head before you can flap.</p>
+  </div>
+  <div id="approveBox" class="overlay hidden">
+    <h1>New player</h1>
+    <p id="approveText" class="tag"></p>
+    <div class="row">
+      <button id="allowBtn" class="big">Allow</button>
+      <button id="denyBtn" class="plain">Decline</button>
+    </div>
+    <p class="hint2">Decline keeps them out. Only allow devices you recognize.</p>
+  </div>
+  <div id="camBox" class="overlay hidden">
+    <h1>Webcam</h1>
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="row">
+      <button id="camShot" class="big">Capture</button>
+      <button id="camClose" class="plain">Close</button>
+    </div>
+    <p id="camHint" class="hint2">Sit close to the camera, face the light.</p>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="pcard">
+    <h3>Connection</h3>
+    <p id="conn">Not connected.</p>
+    <p id="who"></p>
+  </div>
+  <div class="pcard" id="shopCard" hidden>
+    <h3>Coins: <span id="coins">0</span></h3>
+    <p id="headHint" class="hint"></p>
+    <button id="buyW">Wings (3c)</button>
+    <button id="buyL">Light body (5c)</button>
+    <button id="buyS">Shield (8c)</button>
+    <p class="hint">+1 coin per pipe you pass. Wings: stronger flap. Light body: smaller hitbox. Shield: blocks one hit, recharges every 8 pipes.</p>
+  </div>
+</div>
+<script type="module" src="app2.js"></script>
+</body>
+</html>

@@ -1,1 +1,1 @@
-window.__HF_VERSION__ = "dev";
+window.__HF_VERSION__ = "f48a039";

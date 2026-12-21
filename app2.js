@@ -785,6 +785,26 @@ $("camShot").addEventListener("click", async () => {
 });
 
 // ---- join hints and QR ----
+function drawQr(cv, url, scale) {
+  const qr = window.qrcode(0, "M");
+  qr.addData(url);
+  qr.make();
+  const n = qr.getModuleCount();
+  const pad = 2;
+  cv.width = cv.height = (n + pad * 2) * scale;
+  const x = cv.getContext("2d");
+  x.fillStyle = "#fff";
+  x.fillRect(0, 0, cv.width, cv.height);
+  x.fillStyle = "#000";
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) x.fillRect((c + pad) * scale, (r + pad) * scale, scale, scale);
+    }
+  }
+}
+
+let joinUrl = null;
+
 function setupJoinHints() {
   const lan = window.__HF_LAN__;
   if (!lan) {
@@ -794,33 +814,27 @@ function setupJoinHints() {
     return;
   }
   const port = lan.port || location.port || "80";
-  const url = `http://${lan.ip}:${port}/`;
-  $("joinIp").textContent = url;
+  joinUrl = `http://${lan.ip}:${port}/`;
+  $("joinIp").textContent = joinUrl;
   $("joinLocal").textContent = lan.local && lan.local !== lan.ip ? `http://${lan.local}:${port}/` : "";
   if (window.qrcode) {
     try {
-      const qr = window.qrcode(0, "M");
-      qr.addData(url);
-      qr.make();
-      const n = qr.getModuleCount();
-      const s = 4;
-      const pad = 2;
-      const cv = $("qr");
-      cv.width = cv.height = (n + pad * 2) * s;
-      const x = cv.getContext("2d");
-      x.fillStyle = "#fff";
-      x.fillRect(0, 0, cv.width, cv.height);
-      x.fillStyle = "#000";
-      for (let r = 0; r < n; r++) {
-        for (let c = 0; c < n; c++) {
-          if (qr.isDark(r, c)) x.fillRect((c + pad) * s, (r + pad) * s, s, s);
-        }
-      }
+      drawQr($("qr"), joinUrl, 4);
     } catch {
-      $("joinIp").textContent = url + " (QR failed)";
+      $("joinIp").textContent = joinUrl + " (QR failed)";
     }
   }
 }
+
+$("qrFullBtn").addEventListener("click", () => {
+  if (!joinUrl) return;
+  $("qrBigUrl").textContent = joinUrl;
+  if (window.qrcode) drawQr($("qrBig"), joinUrl, 12);
+  $("qrBox").classList.remove("hidden");
+});
+$("qrClose").addEventListener("click", () => {
+  $("qrBox").classList.add("hidden");
+});
 setupJoinHints();
 
 let last = performance.now();

@@ -300,6 +300,12 @@
     </div>
     <p id="camHint" class="hint2">Sit close to the camera, face the light.</p>
   </div>
+  <div id="qrBox" class="overlay hidden">
+    <h1>Scan to join</h1>
+    <canvas id="qrBig" width="180" height="180"></canvas>
+    <p id="qrBigUrl" class="hint2"></p>
+    <button id="qrClose" class="plain">Close</button>
+  </div>
 </div>
 
 <div id="panel">
@@ -309,6 +315,7 @@
     <p id="joinIp" class="hint"></p>
     <p id="joinLocal" class="hint"></p>
     <p class="hint">Scan the code, or type one of the addresses.</p>
+    <button id="qrFullBtn" class="plain">Show QR full screen</button>
   </div>
   <div class="pcard">
     <h3>Connection</h3>

@@ -788,8 +788,9 @@ $("camShot").addEventListener("click", async () => {
 function setupJoinHints() {
   const lan = window.__HF_LAN__;
   if (!lan) {
-    // static hosting: no LAN server to advertise
+    // static hosting: no LAN server to advertise, no relay to join
     $("joinCard").style.display = "none";
+    $("mpRow").style.display = "none";
     return;
   }
   const port = lan.port || location.port || "80";

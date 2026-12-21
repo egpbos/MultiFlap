@@ -210,7 +210,7 @@
     <h1>MULTIFLAP</h1>
     <p class="tag">Flap a photo head. Dodge heads. Solo, or with friends on your LAN.</p>
     <button id="soloBtn" class="big">Play solo</button>
-    <div class="row">
+    <div id="mpRow" class="row">
       <button id="hostBtn" class="plain">Host on LAN</button>
       <button id="joinBtn" class="plain">Join on LAN</button>
     </div>
@@ -222,18 +222,25 @@
     <button id="manualLink" class="plain">No server? Use manual codes</button>
     <div id="manualBox" class="hidden mbox">
       <h1>Manual codes</h1>
+      <p class="hint2">Without a server, two browsers connect directly with two codes.
+        Pass the codes to each other by any chat app.</p>
       <div class="mcol">
         <h2>Host</h2>
+        <p class="hint">1. Paste the player join code</p>
         <textarea id="manHostIn" placeholder="paste the player join code"></textarea>
+        <p class="hint">2. Create the answer</p>
         <button id="manHostAdd" class="plain">Create answer</button>
+        <p class="hint">3. Send this answer back to the player</p>
         <textarea id="manHostOut" readonly placeholder="the answer code appears here"></textarea>
         <button id="manHostCopy" class="plain">Copy answer</button>
       </div>
       <div class="mcol">
         <h2>Guest</h2>
+        <p class="hint">1. Create the join code</p>
         <button id="manGuestMake" class="plain">Create join code</button>
         <textarea id="manGuestOut" readonly placeholder="the join code appears here"></textarea>
         <button id="manGuestCopy" class="plain">Copy code</button>
+        <p class="hint">2. Send the code to the host, 3. paste their answer and connect</p>
         <textarea id="manGuestIn" placeholder="paste the host answer"></textarea>
         <button id="manGuestGo" class="plain">Connect</button>
       </div>

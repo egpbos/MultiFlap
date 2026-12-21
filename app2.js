@@ -766,7 +766,7 @@ function stopCam() {
 
 $("camBtn").addEventListener("click", async () => {
   sfx.ensure();
-  $("camHint").textContent = "Sit close to the camera, face the light.";
+  $("camHint").textContent = "Starting camera…";
   $("camBox").classList.remove("hidden");
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     $("camHint").textContent =
@@ -776,8 +776,14 @@ $("camBtn").addEventListener("click", async () => {
   try {
     camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
     $("camVideo").srcObject = camStream;
+    $("camVideo").play().catch(() => {});
+    $("camHint").textContent = "Sit close to the camera, face the light.";
   } catch (err) {
-    $("camHint").textContent = `Webcam blocked (${err && err.name}). Use Upload photo or Phone cam.`;
+    const name = err && err.name ? err.name : "Error";
+    $("camHint").textContent =
+      name === "NotAllowedError"
+        ? "Camera permission denied. On iPhone: tap aA in the address bar, Website Settings, Camera, Allow. Then retry."
+        : `Webcam blocked (${name}). Use Upload photo or Phone cam.`;
   }
 });
 
@@ -785,7 +791,14 @@ $("camClose").addEventListener("click", stopCam);
 
 $("camShot").addEventListener("click", async () => {
   const v = $("camVideo");
-  if (!v.videoWidth) return;
+  for (let i = 0; i < 50 && !v.videoWidth; i++) {
+    v.play().catch(() => {});
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!v.videoWidth) {
+    $("camHint").textContent = "Camera produced no frames. Close and retry, or use Upload photo.";
+    return;
+  }
   const c = document.createElement("canvas");
   c.width = v.videoWidth;
   c.height = v.videoHeight;

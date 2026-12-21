@@ -204,7 +204,7 @@ if __name__ == "__main__":
             super().end_headers()
 
         def do_GET(self):
-            if self.path in ("/", "/index.html"):
+            if self.path.split("?")[0] in ("/", "/index.html"):
                 import json
 
                 lan = {"ip": lan_ip(), "local": local_hostname(), "port": HTTP_PORT}

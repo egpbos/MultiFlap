@@ -786,7 +786,12 @@ $("camShot").addEventListener("click", async () => {
 
 // ---- join hints and QR ----
 function setupJoinHints() {
-  const lan = window.__HF_LAN__ || { ip: location.hostname, local: "", port: location.port || "80" };
+  const lan = window.__HF_LAN__;
+  if (!lan) {
+    // static hosting: no LAN server to advertise
+    $("joinCard").style.display = "none";
+    return;
+  }
   const port = lan.port || location.port || "80";
   const url = `http://${lan.ip}:${port}/`;
   $("joinIp").textContent = url;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>Head Flap Co-op</title>
+<title>MultiFlap</title>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <!--HF_LAN-->
 <style>
@@ -207,11 +207,12 @@
   <button id="headsBtn" title="Change heads">Heads</button>
 
   <div id="connectBox" class="overlay">
-    <h1>HEAD FLAP<br>CO-OP</h1>
-    <p class="tag">Two birds, one pipe field.<br>Revive your partner by flying into their ghost.</p>
+    <h1>MULTIFLAP</h1>
+    <p class="tag">Flap a photo head. Dodge heads. Solo, or with friends on your LAN.</p>
+    <button id="soloBtn" class="big">Play solo</button>
     <div class="row">
-      <button id="hostBtn" class="big">Host</button>
-      <button id="joinBtn" class="big">Join</button>
+      <button id="hostBtn" class="plain">Host on LAN</button>
+      <button id="joinBtn" class="plain">Join on LAN</button>
     </div>
     <div id="joinRow" class="row hidden">
       <input id="addrInput" placeholder="host IP, e.g. 192.168.1.10">
@@ -242,7 +243,7 @@
   </div>
 
   <div id="headMenu" class="overlay hidden">
-    <h1>HEAD FLAP CO-OP</h1>
+    <h1>MULTIFLAP</h1>
     <div class="card" id="bird-card">
       <h2>Your head <small>(the bird)</small></h2>
       <canvas width="186" height="150"></canvas>
@@ -306,6 +307,7 @@
     <h3>Connection</h3>
     <p id="conn">Not connected.</p>
     <p id="who"></p>
+    <button id="mpBtn" class="plain">Multiplayer…</button>
   </div>
   <div class="pcard" id="shopCard" hidden>
     <h3>Coins: <span id="coins">0</span></h3>

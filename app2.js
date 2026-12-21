@@ -342,6 +342,7 @@ function setupHost(label) {
   $("who").textContent = `You are P1 (host${label ? ", " + label : ""}).`;
   $("connectBox").classList.add("hidden");
   $("headMenu").classList.remove("hidden");
+  if (label === "solo") sim.start();
 }
 
 function connect(url, asRole) {
@@ -373,6 +374,13 @@ function connect(url, asRole) {
 $("hostBtn").addEventListener("click", () => {
   sfx.ensure();
   connect(`ws://${location.hostname}:${WS_PORT}/`, "host");
+});
+$("soloBtn").addEventListener("click", () => {
+  sfx.ensure();
+  setupHost("solo");
+});
+$("mpBtn").addEventListener("click", () => {
+  $("connectBox").classList.remove("hidden");
 });
 $("joinBtn").addEventListener("click", () => {
   sfx.ensure();
@@ -715,9 +723,13 @@ const birdSlot = makeSlot(
   (cut) => {
     const png = cut.toDataURL("image/png");
     applySprite(mySlot, png);
+    if (role === "host" && sim) sim.players[mySlot].spriteSet = true;
     sendGame({ t: "sprite", from: myId, slot: role === "host" ? 0 : mySlot, png });
   },
-  (cut) => sendGame({ t: "sprite", from: myId, slot: role === "host" ? 0 : mySlot, png: cut ? cut.toDataURL("image/png") : null }),
+  (cut) => {
+    if (role === "host" && sim) sim.players[mySlot].spriteSet = !!cut;
+    sendGame({ t: "sprite", from: myId, slot: role === "host" ? 0 : mySlot, png: cut ? cut.toDataURL("image/png") : null });
+  },
 );
 makeSlot(
   "wall",

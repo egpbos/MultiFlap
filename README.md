@@ -19,15 +19,20 @@ must choose a head before you can flap.
 
 ## Multiplayer
 
-Three ways, same game:
+Four ways, same game:
 
-1. **LAN with the relay.** One machine runs `python3 server.py` (Python 3,
+1. **Room code (works from GitHub Pages).** One player presses
+   "Create room" and gets a five-character code plus a QR of the join link.
+   Others type the code or scan the QR with a phone camera. Signaling rides
+   on the free PeerJS cloud; game data stays peer-to-peer. The host allows
+   each joiner in a popup.
+2. **LAN with the relay.** One machine runs `python3 server.py` (Python 3,
    no dependencies). Everyone opens `http://<host>:8890`, scans the QR code
    on the host screen or types the IP or hostname, presses Join, and the
    host allows each device in a popup.
-2. **WebRTC direct.** With the relay running, the game tries a peer-to-peer
+3. **WebRTC direct.** With the relay running, the game tries a peer-to-peer
    data channel first and falls back to the relay if it is blocked.
-3. **No server at all.** Press "No server? Use manual codes" and exchange
+4. **No server at all.** Press "No server? Use manual codes" and exchange
    the two text codes between host and guest. This is what makes the game
    playable from GitHub Pages, where no server can run.
 

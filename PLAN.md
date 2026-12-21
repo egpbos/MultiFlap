@@ -98,3 +98,11 @@ running untouched.
   connect), QR rendering, join hints. WebRTC itself could not be verified
   here: the sandbox browser gathers zero ICE candidates. On real hardware
   the data channel should open and skip the fallback.
+
+- 2026-12-21: room codes for static hosting. "Create room" gives a
+  five-character code and a QR of the join link; signaling rides on the
+  PeerJS cloud, game data stays peer-to-peer. Verified in the sandbox:
+  host peer opens, guest peer connects, the host sees the connection
+  object. The ICE step cannot be verified here (zero candidates); on real
+  hardware the data channel opens and the approval popup takes over.
+  Manual codes remain as fallback; the relay flow is unchanged.

@@ -1,7 +1,7 @@
 import { cutoutHead, cutoutEllipse } from "./cutout.js";
 import { Renderer } from "./render2.js";
 import { HostSim, COSTS } from "./sim2.js";
-import { Net } from "./net.js";
+import { Net, makeRoomCode } from "./net.js";
 
 const myId =
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -81,7 +81,7 @@ function sendGame(obj) {
 
 const net = new Net(myId, null, {
   onRelay: (msg) => handleRelay(msg),
-  onSigOffer: (from, sdp) => queueOffer(from, sdp, false),
+  onSigOffer: (from, sdp) => queueOffer(from, sdp, "relay"),
   onSigAnswer: async (sdp) => {
     try {
       await net.guestAcceptAnswer(sdp);
@@ -96,6 +96,7 @@ const net = new Net(myId, null, {
   onPeerOpen: (peerId) => peerOpened(peerId),
   onPeerClose: (peerId) => peerClosed(peerId),
   onGame: (from, msg) => handleGame(from, msg),
+  onRoomTaken: () => setConn("Room code already taken. Create a new room."),
 });
 
 function stopHello() {
@@ -136,8 +137,12 @@ $("allowBtn").addEventListener("click", () => {
   currentApproval = null;
   pending.delete(from);
   $("approveBox").classList.add("hidden");
-  if (entry.manual) {
+  if (entry.kind === "manual") {
     doAccept(from, entry.sdp, true).catch((err) => setConn("Join failed: " + err.message));
+  } else if (entry.kind === "cloud") {
+    const slot = sim.assign(from);
+    net.sendToPeer(from, { t: "assign", to: from, slot });
+    setConn(`Allowed P${slot + 1}.`);
   } else {
     approved.add(from);
     assignGuest(from);
@@ -183,20 +188,20 @@ function playEvents(evs) {
   }
 }
 
-function queueOffer(from, sdp, manual) {
+function queueOffer(from, sdp, kind) {
   if (approved.has(from)) {
-    doAccept(from, sdp, manual).catch((err) => setConn("Join failed: " + err.message));
+    if (kind === "manual") doAccept(from, sdp, true).catch((err) => setConn("Join failed: " + err.message));
     return;
   }
   if (denied.has(from)) {
-    if (!manual) relaySend({ t: "deny", to: from });
+    if (kind === "relay") relaySend({ t: "deny", to: from });
     return;
   }
   if (pending.has(from)) return;
   pending.set(from, {
-    addr: manual ? "A manual code (no address)" : pendingAddr.get(from) || "unknown device",
+    addr: kind === "manual" ? "A manual code (no address)" : pendingAddr.get(from) || "a room joiner",
     sdp,
-    manual,
+    kind,
   });
   approveQueue.push(from);
   showNextApproval();
@@ -243,6 +248,8 @@ function handleRelay(msg) {
 function takeSlot(slot) {
   mySlot = slot;
   stopHello();
+  $("connectBox").classList.add("hidden");
+  $("headMenu").classList.remove("hidden");
   $("shopCard").hidden = slot < 0 || slot > 2;
   $("who").textContent =
     slot === 3 ? "You are spectating." : `You are P${slot + 1}${role === "host" ? " (host)" : ""}.`;
@@ -298,7 +305,9 @@ function assignGuest(fromId) {
 function peerOpened(peerId) {
   if (role === "host") {
     const slot = sim.slots.get(peerId);
+    const entry = net.peers.get(peerId);
     if (slot != null) net.sendToPeer(peerId, { t: "assign", to: peerId, slot });
+    else if (entry && entry.conn) queueOffer(peerId, null, "cloud");
     if (currentWallPng) net.sendToPeer(peerId, { t: "wall", png: currentWallPng });
     setConn(`Connected: ${peerId.slice(0, 8)}…`);
   } else {
@@ -461,7 +470,7 @@ $("manHostAdd").addEventListener("click", () => {
   const sdp = $("manHostIn").value.trim();
   if (!sdp) return;
   setupHost("manual");
-  queueOffer("m" + Math.random().toString(36).slice(2, 8), sdp, true);
+  queueOffer("m" + Math.random().toString(36).slice(2, 8), sdp, "manual");
 });
 $("manHostCopy").addEventListener("click", () => {
   navigator.clipboard.writeText($("manHostOut").value);
@@ -828,13 +837,52 @@ function setupJoinHints() {
 
 $("qrFullBtn").addEventListener("click", () => {
   if (!joinUrl) return;
-  $("qrBigUrl").textContent = joinUrl;
-  if (window.qrcode) drawQr($("qrBig"), joinUrl, 12);
-  $("qrBox").classList.remove("hidden");
+  openQr(joinUrl);
 });
 $("qrClose").addEventListener("click", () => {
   $("qrBox").classList.add("hidden");
 });
+
+function openQr(url, label) {
+  joinUrl = url;
+  $("qrBigUrl").textContent = label || url;
+  if (window.qrcode) drawQr($("qrBig"), url, 12);
+  $("qrBox").classList.remove("hidden");
+}
+
+$("roomBtn").addEventListener("click", async () => {
+  sfx.ensure();
+  const code = makeRoomCode();
+  try {
+    role = "host";
+    net.role = "host";
+    setupHost("room");
+    await net.cloudHost(code);
+    openQr(location.href.split("#")[0] + "#join=" + code, `Room code: ${code}`);
+    setConn(`Room ${code} is open.`);
+  } catch (err) {
+    setConn("Room failed: " + (err && err.message ? err.message : err));
+  }
+});
+
+$("roomJoinBtn").addEventListener("click", () => {
+  sfx.ensure();
+  const code = $("roomCodeIn").value.trim().toUpperCase();
+  if (!code) return;
+  role = "guest";
+  net.role = "guest";
+  setConn(`Connecting to room ${code}…`);
+  net
+    .cloudJoin(code)
+    .then(() => setConn("Room connected. Waiting for approval…"))
+    .catch((err) => setConn("Room join failed: " + (err && err.message ? err.message : err)));
+});
+
+const roomFromHash = location.hash.match(/#join=([A-Za-z0-9]+)/);
+if (roomFromHash) {
+  $("roomCodeIn").value = roomFromHash[1].toUpperCase();
+  $("roomJoinBtn").click();
+}
 setupJoinHints();
 
 let last = performance.now();

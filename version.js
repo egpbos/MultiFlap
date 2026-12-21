@@ -1,0 +1,1 @@
+window.__HF_VERSION__ = "dev";

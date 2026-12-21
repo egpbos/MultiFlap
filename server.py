@@ -10,6 +10,7 @@ import http.server
 import os
 import socket
 import struct
+import subprocess
 import sys
 import threading
 from functools import partial
@@ -190,6 +191,22 @@ def local_hostname():
     return host if host.endswith(".local") else host + ".local"
 
 
+def git_version():
+    try:
+        h = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT, capture_output=True, text=True,
+        ).stdout.strip()
+        if not h:
+            return "dev"
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True,
+        ).stdout.strip()
+        return h + "-dirty" if dirty else h
+    except OSError:
+        return "dev"
+
+
 if __name__ == "__main__":
     ip = lan_ip()
     print(f"Head Flap co-op server")
@@ -208,7 +225,13 @@ if __name__ == "__main__":
                 import json
 
                 lan = {"ip": lan_ip(), "local": local_hostname(), "port": HTTP_PORT}
-                inject = ("<script>window.__HF_LAN__=" + json.dumps(lan) + "</script>").encode()
+                inject = (
+                    "<script>window.__HF_LAN__="
+                    + json.dumps(lan)
+                    + ";window.__HF_VERSION__="
+                    + json.dumps(git_version())
+                    + ";</script>"
+                ).encode()
                 with open(os.path.join(ROOT, "index.html"), "rb") as f:
                     body = f.read()
                 body = body.replace(b"<!--HF_LAN-->", inject)

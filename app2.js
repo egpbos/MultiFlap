@@ -831,6 +831,10 @@ function drawQr(cv, url, scale) {
 
 let joinUrl = null;
 
+const buildVersion = window.__HF_VERSION__ || "unknown";
+$("verLine").textContent = "Build " + buildVersion;
+$("verMenu").textContent = "Build " + buildVersion;
+
 function setupJoinHints() {
   const lan = window.__HF_LAN__;
   if (!lan) {

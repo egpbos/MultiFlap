@@ -6,6 +6,7 @@
 <link rel="icon" href="data:,">
 <title>MultiFlap</title>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="version.js"></script>
 <!--HF_LAN-->
 <style>
   :root { color-scheme: light; }
@@ -252,6 +253,7 @@
     </div>
     <p class="hint2">The host runs <code>python3 server.py</code> on their machine.<br>
       Everyone on the LAN opens this page and joins.</p>
+    <p id="verMenu" class="hint2"></p>
   </div>
 
   <div id="headMenu" class="overlay hidden">
@@ -327,6 +329,7 @@
     <p id="conn">Not connected.</p>
     <p id="who"></p>
     <button id="mpBtn" class="plain">Multiplayer…</button>
+    <p id="verLine" class="hint"></p>
   </div>
   <div class="pcard" id="shopCard" hidden>
     <h3>Coins: <span id="coins">0</span></h3>
